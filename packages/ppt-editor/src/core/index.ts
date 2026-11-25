@@ -757,6 +757,19 @@ export class OfficeDocument {
       ),
     }
   }
+  private fontReferenceStyle(shape: any, context: string): TextStyle {
+    const reference = child(child(shape, 'style', this.P), 'fontRef', this.A)
+    if (!reference) return {}
+    const result: TextStyle = {}
+    const color = this.color(reference, context)
+    if (color) result.color = color
+    const index = reference.getAttribute('idx')
+    if (index === 'major' || index === 'minor') {
+      const font = this.font(index === 'major' ? '+mj-lt' : '+mn-lt', context)
+      if (font) result.fontFamily = font
+    }
+    return result
+  }
   private shapeTextStyle(
     shape: any,
     context: string,
@@ -774,6 +787,7 @@ export class OfficeDocument {
       ? child(run, 'rPr', this.A)
       : paragraph && child(paragraph, 'endParaRPr', this.A)
     return {
+      ...this.fontReferenceStyle(shape, context),
       ...this.listTextStyle(list, levelOverride ?? level, context),
       ...this.readTextStyle(pp && child(pp, 'defRPr', this.A), pp, context),
       ...this.readTextStyle(rp, undefined, context),
@@ -868,7 +882,8 @@ export class OfficeDocument {
           this.inheritedTextStyle(master, type, level, context),
           ...templates.map((template) =>
             this.shapeTextStyle(template, context, level)
-          )
+          ),
+          this.fontReferenceStyle(shape, context)
         ),
       readStyle: (run, paragraph) =>
         this.readTextStyle(
@@ -915,7 +930,8 @@ export class OfficeDocument {
         c = first(d, 'cSld'),
         layoutPart = this.related(part, 'slideLayout'),
         masterPart = this.related(layoutPart || part, 'slideMaster')
-      let objects = this.objects(part, diagnostics)
+      const groups: SceneObject[] = []
+      let objects = this.objects(part, diagnostics, part, groups)
       const templates = [layoutPart, masterPart]
         .filter(Boolean)
         .map((p) => this.objects(p!, diagnostics, part))
@@ -1017,6 +1033,7 @@ export class OfficeDocument {
         background: bg ? (this.color(bg.bg, part) ?? '#FFFFFF') : '#FFFFFF',
         backgroundPaint: bg ? this.paint(bg.bg, bg.part, part) : undefined,
         objects,
+        groups,
         layoutPart,
         masterPart,
       }
@@ -1052,12 +1069,14 @@ export class OfficeDocument {
   private objects(
     part: string,
     diagnostics: PresentationScene['diagnostics'],
-    context = part
+    context = part,
+    groups?: SceneObject[]
   ): SceneObject[] {
     const d = this.doc(part)
     const walk = (
       tree: any,
-      tx = { x: 0, y: 0, sx: 1, sy: 1 }
+      tx = { x: 0, y: 0, sx: 1, sy: 1 },
+      groupIds: string[] = []
     ): SceneObject[] =>
       kids(tree).flatMap((n) => {
         if (['nvGrpSpPr', 'grpSpPr', 'extLst'].includes(n.localName)) return []
@@ -1069,6 +1088,28 @@ export class OfficeDocument {
           w = Number(ext?.getAttribute('cx') || 0) / E,
           h = Number(ext?.getAttribute('cy') || 0) / E
         if (n.localName === 'grpSp') {
+          const nv = first(n, 'cNvPr')
+          const id = nv?.getAttribute('id') || 'unknown'
+          groups?.push({
+            id,
+            part,
+            kind: 'group',
+            name: nv?.getAttribute('name') || '',
+            x: tx.x + x * tx.sx,
+            y: tx.y + y * tx.sy,
+            width: w * tx.sx,
+            height: h * tx.sy,
+            rotation: Number(xf?.getAttribute('rot') || 0) / 60000,
+            groupIds,
+            childIds: kids(n)
+              .filter((child) =>
+                ['sp', 'cxnSp', 'pic', 'grpSp', 'graphicFrame'].includes(
+                  child.localName
+                )
+              )
+              .map((child) => first(child, 'cNvPr')?.getAttribute('id'))
+              .filter(Boolean),
+          })
           if (
             xf?.getAttribute('rot') ||
             xf?.getAttribute('flipH') === '1' ||
@@ -1084,16 +1125,20 @@ export class OfficeDocument {
             ce = first(xf, 'chExt')
           const sx = w / (Number(ce?.getAttribute('cx') || w * E) / E || 1),
             sy = h / (Number(ce?.getAttribute('cy') || h * E) / E || 1)
-          return walk(n, {
-            x:
-              tx.x +
-              tx.sx * (x - (Number(co?.getAttribute('x') || 0) / E) * sx),
-            y:
-              tx.y +
-              tx.sy * (y - (Number(co?.getAttribute('y') || 0) / E) * sy),
-            sx: tx.sx * sx,
-            sy: tx.sy * sy,
-          })
+          return walk(
+            n,
+            {
+              x:
+                tx.x +
+                tx.sx * (x - (Number(co?.getAttribute('x') || 0) / E) * sx),
+              y:
+                tx.y +
+                tx.sy * (y - (Number(co?.getAttribute('y') || 0) / E) * sy),
+              sx: tx.sx * sx,
+              sy: tx.sy * sy,
+            },
+            [...groupIds, id]
+          )
         }
         const nv = first(n, 'cNvPr'),
           ph = first(n, 'ph')
@@ -1102,6 +1147,7 @@ export class OfficeDocument {
           part,
           name: nv?.getAttribute('name') || '',
           kind: 'unsupported',
+          ...(groupIds.length ? { groupIds } : {}),
           x: tx.x + x * tx.sx,
           y: tx.y + y * tx.sy,
           width: w * tx.sx,
@@ -1313,6 +1359,8 @@ export class OfficeDocument {
     const nv = all(d, 'cNvPr').find((n) => n.getAttribute('id') === ref.id)
     if (!nv) throw Error('Object not found')
     let n = nv.parentNode
+    if (n.localName === 'nvGrpSpPr' && n.parentNode.localName === 'grpSp')
+      return n.parentNode
     while (
       n.parentNode &&
       n.parentNode !== first(d, 'spTree') &&
@@ -2099,7 +2147,12 @@ export class OfficeDocument {
           c.patch.style !== undefined)
       )
         throw Error('Table object styling unsupported')
-      const sp = table ? n : first(n, 'spPr') || first(n, 'xfrm')?.parentNode
+      const sp =
+        n.localName === 'grpSp'
+          ? child(n, 'grpSpPr', this.P)
+          : table
+            ? n
+            : first(n, 'spPr') || first(n, 'xfrm')?.parentNode
       if (!sp) throw Error('Object transform unsupported')
       if (
         ['x', 'y', 'width', 'height', 'rotation'].some(
@@ -2119,7 +2172,9 @@ export class OfficeDocument {
           ...current.layouts,
         ]
           .find((p) => p.part === c.ref.part)
-          ?.objects.find((o) => o.id === c.ref.id && !o.inherited)
+          ?.[n.localName === 'grpSp' ? 'groups' : 'objects']?.find(
+            (o) => o.id === c.ref.id && !o.inherited
+          )
         let xf = table ? child(n, 'xfrm', this.P) : first(sp, 'xfrm')
         if (!xf) {
           if (table) {

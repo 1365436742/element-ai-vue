@@ -8103,7 +8103,7 @@ export const presets: Record<string, any> = {
       ['it', '+- vc 0 idy'],
       ['ib', '+- vc idy 0'],
     ],
-    rect: { l: 'il', t: 'ir', r: 'it', b: 'ib' },
+    rect: { l: 'il', t: 'it', r: 'ir', b: 'ib' },
     paths: [
       {
         attrs: {},

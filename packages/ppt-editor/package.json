@@ -59,7 +59,17 @@
       }
     },
     "./style.css": "./dist/style.css",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./import": {
+      "import": {
+        "types": "./dist/import.d.ts",
+        "default": "./dist/import.js"
+      },
+      "require": {
+        "types": "./dist/import.d.cts",
+        "default": "./dist/import.cjs"
+      }
+    }
   },
   "files": [
     "dist",
@@ -67,7 +77,8 @@
     "LICENSE",
     "STATUS.md",
     "SAMPLE-ACCEPTANCE.md",
-    "examples"
+    "examples",
+    "COMPOSITION.md"
   ],
   "sideEffects": [
     "**/*.css"

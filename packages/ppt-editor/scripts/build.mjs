@@ -20,6 +20,7 @@ for (const [format, ext] of [
   await build({
     entryPoints: {
       index: 'src/index.ts',
+      import: 'src/import.ts',
       core: 'src/core/index.ts',
       stream: 'src/stream/index.ts',
       ...((await exists('src/collaboration/index.ts'))
@@ -91,6 +92,7 @@ await mkdir(publishRoot, { recursive: true })
 await cp('dist', new URL('dist/', publishRoot), { recursive: true })
 for (const file of [
   'README.md',
+  'COMPOSITION.md',
   'LICENSE',
   'STATUS.md',
   'SAMPLE-ACCEPTANCE.md',

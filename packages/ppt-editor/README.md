@@ -210,3 +210,7 @@ await editor.execute({
 预览模式禁止拖动、缩放调整对象和修改内容。底部提供上一页、下一页、页码与退出；画布获得焦点时支持方向键、PageUp/PageDown、空格、Home/End，Esc 退出。媒体控件与导航按钮保留原生键盘行为。
 
 本地命令使用共享不可变资源的文档快照、按页场景缓存；画布复用未变化的对象和缩略图，减少每次编辑的压缩、解析和 SVG 重绘。样本核心编辑基准由约 1.2–1.5 秒降至约 22–27 毫秒（不包含浏览器绘制和网络协作延迟）。可设置 `PPT_SAMPLE_PATH` 后运行 `node --import tsx tests/interaction-perf-benchmark.ts` 复测。
+
+## 原子组件与导入 API
+
+编辑器已拆分为可自由组合的 Provider、导航、画布、属性和顶部组件，并提供独立导入方法。完整组件清单、插槽、生命周期与代码示例见 [COMPOSITION.md](./COMPOSITION.md)。

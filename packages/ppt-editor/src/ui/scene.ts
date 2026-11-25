@@ -257,7 +257,8 @@ export function objectContent(
             top: object.textRect ? `${object.textRect.y}px` : undefined,
             width: object.textRect ? `${object.textRect.width}px` : '100%',
             height: object.textRect ? `${object.textRect.height}px` : '100%',
-            overflow: 'hidden',
+            // DrawingML bodyPr controls clipping at the inner text layer.
+            overflow: 'visible',
           },
         },
         object.richText

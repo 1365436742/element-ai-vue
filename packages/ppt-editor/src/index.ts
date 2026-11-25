@@ -23,3 +23,28 @@ export function createPptEditor(
   }
   return controller
 }
+
+export { PptEditorProvider } from './ui/PptEditorProvider.js'
+export { PptHeader } from './ui/PptHeader.js'
+export { PptToolbar } from './ui/PptToolbar.js'
+export { PptSlideNavigator } from './ui/PptSlideNavigator.js'
+export { PptCanvas } from './ui/PptCanvas.js'
+export { PptInspector } from './ui/PptInspector.js'
+export { PptStatusbar } from './ui/PptStatusbar.js'
+export { PptEditorAlerts } from './ui/PptEditorAlerts.js'
+export { PptEditorOverlays } from './ui/PptEditorOverlays.js'
+export { usePptEditor } from './ui/context.js'
+export type { PptEditorContext } from './ui/context.js'
+export {
+  SlidePreview as PptSlideThumbnail,
+  SceneObjectView as PptObjectView,
+} from './ui/scene.js'
+export * from './import.js'
+
+export { TableInspector as PptTableInspector } from './ui/TableInspector.js'
+export { AssetInspector as PptAssetInspector } from './ui/AssetInspector.js'
+
+export { PptCanvasObject } from './ui/PptCanvasObject.js'
+export { PptSlideItem } from './ui/PptSlideItem.js'
+export { PptObjectProperties } from './ui/PptObjectProperties.js'
+export { PptPageProperties } from './ui/PptPageProperties.js'

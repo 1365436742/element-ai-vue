@@ -51,8 +51,13 @@ export interface SceneObject extends Frame {
     | 'media'
     | 'table'
     | 'diagram'
+    | 'group'
     | 'unsupported'
   name: string
+  /** Outer-to-inner OOXML group ancestry; leaf objects remain flattened. */
+  groupIds?: string[]
+  /** Direct members of a group, including nested groups. */
+  childIds?: string[]
   paint?: DrawingPaint
   text?: string
   richText?: RichTextScene
@@ -91,6 +96,7 @@ export interface ScenePage {
   background: string
   backgroundPaint?: DrawingPaint
   objects: SceneObject[]
+  groups?: SceneObject[]
   layoutPart?: string
   masterPart?: string
 }

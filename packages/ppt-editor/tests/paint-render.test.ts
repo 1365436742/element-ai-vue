@@ -1,3 +1,4 @@
+import { unzlibSync } from 'fflate'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { VNode } from 'vue'
@@ -73,32 +74,6 @@ test('compound rgba solid faces preserve alpha and 20 percent less shading', () 
     ['rgba(20,40,60,0.3)', 'rgba(67,83,99,0.3)', 'rgba(12,24,36,0.3)']
   )
 })
-for (const varying of [false, true])
-  test(`rect gradient uses nonoverlapping evenodd rings with ${varying ? 'varying' : 'constant'} alpha`, () => {
-    const paint = {
-      ...gradient,
-      path: 'rect',
-      stops: [
-        gradient.stops[0]!,
-        { offset: 1, color: `rgba(100,120,140,${varying ? 0.9 : 0.5})` },
-      ],
-    }
-    const nodes = kids(paintDefinition(paint, 'p'))
-    assert.equal(nodes.length, 129)
-    for (const node of nodes.slice(0, -1)) {
-      assert.equal(node.type, 'path')
-      assert.equal(node.props!['fill-rule'], 'evenodd')
-      assert.equal((node.props!.d.match(/M/g) || []).length, 2)
-    }
-    assert.equal(nodes.at(-1)!.type, 'rect')
-    const alphas = nodes.map((n) =>
-      Number(n.props!.fill.match(/,([^,]+)\)$/)[1])
-    )
-    if (varying) {
-      assert.ok(alphas[0]! > alphas.at(-1)!)
-      assert.equal(alphas.at(-1), 0.5)
-    } else assert.ok(alphas.every((a) => a === 0.5))
-  })
 test('pattern colors and image RGB transfer shade without changing alpha', () => {
   const pattern = paintDefinition(
     {
@@ -136,28 +111,31 @@ test('pattern colors and image RGB transfer shade without changing alpha', () =>
     assert.equal(kids(image)[1]!.props!.filter, 'url(#image-shade)')
   }
 })
-test('rect gradient rings partition sampled pixels including center focus', () => {
-  const nodes = kids(paintDefinition({ ...gradient, path: 'rect' }, 'p'))
-  const contains = (node: VNode, x: number, y: number) => {
-    const rect = (x0: number, y0: number, w: number, h: number) =>
-      x >= x0 && x < x0 + w && y >= y0 && y < y0 + h
-    if (node.type === 'rect') {
-      const p = node.props!
-      return rect(p.x, p.y, p.width, p.height)
-    }
-    const boxes = [
-      ...node.props!.d.matchAll(
-        /M([\d.e+-]+) ([\d.e+-]+) h([\d.e+-]+) v([\d.e+-]+)/g
-      ),
-    ].map((m) => m.slice(1).map(Number))
-    return boxes.filter((b) => rect(b[0]!, b[1]!, b[2]!, b[3]!)).length === 1
+test('rect gradient is one seam-free RGBA surface preserving translucent stops', () => {
+  const definition = paintDefinition({ ...gradient, path: 'rect' }, 'p')
+  const nodes = kids(definition)
+  assert.equal(nodes.length, 1)
+  assert.equal(nodes[0]!.type, 'image')
+  const bytes = Buffer.from(nodes[0]!.props!.href.split(',')[1], 'base64')
+  let offset = 8
+  const data: Uint8Array[] = []
+  while (offset < bytes.length) {
+    const length = bytes.readUInt32BE(offset)
+    if (bytes.toString('ascii', offset + 4, offset + 8) === 'IDAT')
+      data.push(bytes.subarray(offset + 8, offset + 8 + length))
+    offset += length + 12
   }
-  for (const [x, y] of [
-    [0.001, 0.17],
-    [0.101, 0.31],
-    [0.249, 0.6],
-    [0.4, 0.4],
-    [0.999, 0.2],
-  ])
-    assert.equal(nodes.filter((n) => contains(n, x!, y!)).length, 1)
+  const pixels = unzlibSync(Buffer.concat(data))
+  const pixel = (x: number, y: number) =>
+    Array.from(pixels.subarray(y * 2049 + 1 + x * 4, y * 2049 + 5 + x * 4))
+  assert.deepEqual(pixel(0, 0), [100, 120, 140, 128])
+  assert.deepEqual(pixel(256, 256), [20, 40, 60, 128])
+  for (let y = 0; y < 512; y++)
+    for (let x = 0; x < 512; x++)
+      assert.equal(pixels[y * 2049 + 4 + x * 4], 128)
+  assert.equal(
+    kids(paintDefinition({ ...gradient, path: 'rect' }, 'again'))[0]!.props!
+      .href,
+    nodes[0]!.props!.href
+  )
 })

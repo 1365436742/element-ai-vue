@@ -146,3 +146,21 @@
 .vp-doc summary {
   margin: 0 !important;
 }
+
+/* A four-region editor needs the full documentation content width. */
+.ppt-examples-page .VPDoc .content-container {
+  max-width: none;
+}
+.ppt-examples-page .VPDoc .content {
+  max-width: none;
+}
+.ppt-examples-page .demo-block .source {
+  padding: 12px;
+}
+.ppt-examples-page .ppt-toolbar {
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.ppt-examples-page .ppt-toolbar > * {
+  flex-shrink: 0;
+}

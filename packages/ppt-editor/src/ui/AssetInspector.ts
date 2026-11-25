@@ -4,6 +4,9 @@ export const AssetInspector = defineComponent({
   props: {
     object: { type: Object as PropType<SceneObject>, required: true },
     editable: Boolean,
+    replace: {
+      type: Function as PropType<(file: File | Blob) => Promise<unknown>>,
+    },
     execute: {
       type: Function as PropType<(command: Command) => Promise<unknown>>,
       required: true,
@@ -46,7 +49,17 @@ export const AssetInspector = defineComponent({
               onChange: async (e: Event) => {
                 const input = e.target as HTMLInputElement,
                   file = input.files?.[0]
-                if (file)
+                if (file && props.replace) {
+                  busy.value = true
+                  error.value = ''
+                  try {
+                    await props.replace(file)
+                  } catch (e) {
+                    error.value = e instanceof Error ? e.message : String(e)
+                  } finally {
+                    busy.value = false
+                  }
+                } else if (file)
                   await run({
                     type: 'resource.replace',
                     ref: props.object,

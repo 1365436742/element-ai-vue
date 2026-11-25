@@ -41,6 +41,8 @@ export interface RichTextScene {
   anchor: string
   wrap: boolean
   vertical: string
+  horizontalOverflow?: 'overflow' | 'clip'
+  verticalOverflow?: 'overflow' | 'clip' | 'ellipsis'
 }
 export interface RichTextOptions {
   baseStyle: (level: number) => TextStyle
@@ -236,6 +238,14 @@ export function readRichText(
     anchor: attr(bp, 'anchor') || 't',
     wrap: attr(bp, 'wrap') !== 'none',
     vertical: attr(bp, 'vert') || 'horz',
+    horizontalOverflow:
+      attr(bp, 'horzOverflow') === 'clip' ? 'clip' : 'overflow',
+    verticalOverflow:
+      attr(bp, 'vertOverflow') === 'clip'
+        ? 'clip'
+        : attr(bp, 'vertOverflow') === 'ellipsis'
+          ? 'ellipsis'
+          : 'overflow',
   }
 }
 function numberText(input: number, type: string): string {

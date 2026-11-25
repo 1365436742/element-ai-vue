@@ -1,5 +1,6 @@
 import { h } from 'vue'
-import type { DrawingPaint, GradientPaint } from '../drawing/paint.js'
+import { rectangleGradientImage } from './gradientRaster.js'
+import type { DrawingPaint } from '../drawing/paint.js'
 let nextId = 0
 function components(value: string): number[] {
   if (value.startsWith('#'))
@@ -26,26 +27,6 @@ export function shadeColor(color: string, mode: string) {
   return color.startsWith('#')
     ? '#' + rgb.map((c) => c.toString(16).padStart(2, '0')).join('')
     : `rgba(${rgb.join(',')},${rgba[3]})`
-}
-function stopColor(paint: GradientPaint, position: number) {
-  let right = paint.stops.findIndex((s) => s.offset >= position)
-  if (right < 0) right = paint.stops.length - 1
-  const after = paint.stops[right]!,
-    before = paint.stops[Math.max(0, right - 1)]!
-  const progress =
-    after.offset === before.offset
-      ? 0
-      : Math.max(
-          0,
-          Math.min(
-            1,
-            (position - before.offset) / (after.offset - before.offset)
-          )
-        )
-  const a = components(before.color),
-    b = components(after.color)
-  const rgba = a.map((v, i) => v + (b[i]! - v) * progress)
-  return `rgba(${rgba.slice(0, 3).map(Math.round).join(',')},${rgba[3]})`
 }
 export function paintDefinition(
   paint: DrawingPaint,
@@ -154,34 +135,19 @@ export function paintDefinition(
     )
   }
   const { left, top, right, bottom } = paint.focus
-  if (paint.path === 'rect') {
-    const rectangle = (t: number) => {
-      const x = left * t,
-        y = top * t,
-        w = Math.max(0, 1 - (left + right) * t),
-        ht = Math.max(0, 1 - (top + bottom) * t)
-      return { x, y, width: w, height: ht }
-    }
-    const outline = (t: number) => {
-      const r = rectangle(t)
-      return `M${r.x} ${r.y} h${r.width} v${r.height} h${-r.width} Z`
-    }
+  if (paint.path === 'rect')
     return h(
       'pattern',
       { id, width: 1, height: 1, patternContentUnits: 'objectBoundingBox' },
-      Array.from({ length: 129 }, (_, i) => {
-        const t = i / 128,
-          fill = stopColor(paint, 1 - t)
-        return i === 128
-          ? h('rect', { ...rectangle(1), fill })
-          : h('path', {
-              d: outline(t) + ' ' + outline((i + 1) / 128),
-              fill,
-              'fill-rule': 'evenodd',
-            })
-      })
+      [
+        h('image', {
+          href: rectangleGradientImage(paint),
+          width: 1,
+          height: 1,
+          preserveAspectRatio: 'none',
+        }),
+      ]
     )
-  }
   const cx = (left + 1 - right) / 2,
     cy = (top + 1 - bottom) / 2
   const rx = Math.max(

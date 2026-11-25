@@ -632,3 +632,252 @@ test('inline table editing retains the same padded, vertically centered content 
     host.remove()
   }
 })
+
+test('public regions compose under one provider and share navigation, selection and history', async () => {
+  const api = await import('../src/index.js')
+  for (const name of [
+    'PptEditorProvider',
+    'PptHeader',
+    'PptToolbar',
+    'PptSlideNavigator',
+    'PptCanvas',
+    'PptInspector',
+    'PptStatusbar',
+    'usePptEditor',
+  ])
+    assert.ok(name in api, `${name} is public`)
+  const editor = new EditorController(),
+    part = editor.getState().scene.slides[0]!.part
+  await editor.execute({
+    type: 'object.add',
+    part,
+    object: {
+      kind: 'text',
+      text: 'Custom layout',
+      frame: { x: 10, y: 10, width: 200, height: 80 },
+    },
+  })
+  await editor.execute({ type: 'slide.add' })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({
+    render: () =>
+      h(
+        api.PptEditorProvider,
+        { controller: editor },
+        {
+          default: () => [
+            h(api.PptHeader),
+            h(api.PptToolbar),
+            h('div', { class: 'custom-workbench' }, [
+              h(api.PptSlideNavigator),
+              h(api.PptCanvas),
+              h(api.PptInspector),
+            ]),
+            h(api.PptStatusbar),
+          ],
+        }
+      ),
+  })
+  app.mount(host)
+  try {
+    assert.equal(host.querySelectorAll('.ppt-editor').length, 1)
+    assert.equal(host.querySelectorAll('.ppt-canvas-area').length, 1)
+    ;(
+      host.querySelector('[aria-label="幻灯片 2"]') as HTMLButtonElement
+    ).click()
+    await flush()
+    assert.match(
+      host.querySelector('.ppt-statusbar')!.textContent!,
+      /2\s*\/\s*2/
+    )
+    ;(
+      host.querySelector('[aria-label="幻灯片 1"]') as HTMLButtonElement
+    ).click()
+    await flush()
+    host
+      .querySelector('.ppt-editing-slide .ppt-object')!
+      .dispatchEvent(new dom.window.MouseEvent('dblclick', { bubbles: true }))
+    await flush()
+    const input = host.querySelector('.ppt-text-editor') as HTMLTextAreaElement
+    input.value = 'Shared state'
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    input.dispatchEvent(
+      new dom.window.KeyboardEvent('keydown', {
+        key: 'Enter',
+        ctrlKey: true,
+        bubbles: true,
+      })
+    )
+    await flush()
+    assert.equal(
+      editor.getState().scene.slides[0]!.objects[0]!.text,
+      'Shared state'
+    )
+    await editor.undo()
+    await flush()
+    assert.match(
+      host.querySelector('.ppt-editing-slide')!.textContent!,
+      /Custom layout/
+    )
+  } finally {
+    app.unmount()
+    host.remove()
+    assert.equal(editor.getState().phase, 'ready')
+    editor.destroy()
+  }
+})
+
+test('default editor exposes its API and supports region replacement plus injected toolbar actions', async () => {
+  const api = await import('../src/index.js')
+  const { ref, defineComponent } = await import('vue')
+  let context: ReturnType<typeof api.usePptEditor> | undefined
+  const CustomTool = defineComponent({
+    setup() {
+      context = api.usePptEditor()
+      return () =>
+        h(
+          'button',
+          {
+            class: 'custom-add',
+            disabled: !context!.writable.value,
+            onClick: () => context!.add('text'),
+          },
+          'Custom text'
+        )
+    },
+  })
+  const instance = ref<InstanceType<typeof api.PptEditor>>()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({
+    render: () =>
+      h(
+        api.PptEditor,
+        { ref: instance },
+        {
+          tools: () => h(CustomTool),
+          right: () =>
+            h('aside', { class: 'my-inspector' }, 'Custom inspector'),
+          left: () => null,
+        }
+      ),
+  })
+  app.mount(host)
+  try {
+    assert.ok(instance.value?.open)
+    assert.equal(host.querySelector('.ppt-sidebar'), null)
+    assert.equal(host.querySelector('.ppt-inspector'), null)
+    assert.ok(host.querySelector('.my-inspector'))
+    ;(host.querySelector('.custom-add') as HTMLButtonElement).click()
+    await flush()
+    assert.equal(context!.scene.value.slides[0]!.objects.length, 1)
+    context!.editor.setEditable(false)
+    await flush()
+    assert.ok((host.querySelector('.custom-add') as HTMLButtonElement).disabled)
+    context!.editor.setEditable(true)
+    await instance.value!.open({
+      type: 'new',
+      title: 'Reopened via public API',
+    })
+    await flush()
+    assert.equal(context!.scene.value.title, 'Reopened via public API')
+  } finally {
+    app.unmount()
+    host.remove()
+    assert.equal(context!.editor.getState().phase, 'destroyed')
+  }
+})
+
+test('a public region without a provider fails clearly', async () => {
+  const { PptCanvas } = await import('../src/index.js')
+  const host = document.createElement('div'),
+    app = createApp({ render: () => h(PptCanvas) })
+  app.config.warnHandler = () => {}
+  try {
+    assert.throws(() => app.mount(host), /require a PptEditorProvider/)
+  } finally {
+    host.remove()
+  }
+})
+
+test('fast arrow drag leaving its box before capture still moves and double-click edits', async () => {
+  const editor = new EditorController(),
+    part = editor.getState().scene.slides[0]!.part
+  await editor.execute({
+    type: 'object.add',
+    part,
+    object: {
+      kind: 'shape',
+      geometry: 'rightArrow',
+      frame: { x: 10, y: 20, width: 30, height: 100 },
+    },
+  })
+  const { host, close } = mount(editor)
+  try {
+    await flush()
+    const arrow = host.querySelector('.ppt-editing-slide .ppt-object')!
+    pointer(arrow, 'pointerdown', 20, 20)
+    pointer(host.querySelector('.ppt-canvas-area')!, 'pointermove', 100, 60)
+    pointer(host.querySelector('.ppt-canvas-area')!, 'pointerup', 100, 60)
+    await flush()
+    assert.ok(editor.getState().scene.slides[0]!.objects[0]!.x > 10)
+    arrow.dispatchEvent(
+      new dom.window.MouseEvent('dblclick', { bubbles: true })
+    )
+    await flush()
+    assert.ok(host.querySelector('.ppt-editing-slide textarea'))
+  } finally {
+    close()
+  }
+})
+
+test('grouped children select and drag their outer group; double-click edits only a child', async () => {
+  const { groupedDocument } = await import('./fixtures/group-document.js')
+  const editor = new EditorController()
+  const doc = groupedDocument()
+  doc.execute({
+    type: 'object.update',
+    ref: { part: 'ppt/slides/slide1.xml', id: '40' },
+    patch: { width: 200.5, height: 100.25 },
+  })
+  const original = doc.getScene().slides[0]!
+  await editor.open({
+    type: 'file',
+    file: doc.export().buffer as ArrayBuffer,
+  })
+  const { host, close } = mount(editor)
+  try {
+    await flush()
+    const child = host.querySelector('.ppt-editing-slide .ppt-object')!
+    pointer(child, 'pointerdown', 20, 20)
+    await flush()
+    assert.equal(
+      host.querySelector('.ppt-object-heading strong')!.textContent,
+      'Group 40'
+    )
+    pointer(child, 'pointermove', 90, 55)
+    pointer(child, 'pointerup', 90, 55)
+    await flush()
+    const page = editor.getState().scene.slides[0]!
+    assert.ok(page.groups![0]!.x > 0)
+    assert.equal(page.groups![0]!.width, original.groups![0]!.width)
+    assert.equal(page.groups![0]!.height, original.groups![0]!.height)
+    assert.ok(
+      Math.abs(
+        page.objects[0]!.x - page.groups![0]!.x - original.objects[0]!.x
+      ) < 0.01
+    )
+    child.dispatchEvent(
+      new dom.window.MouseEvent('dblclick', { bubbles: true })
+    )
+    await flush()
+    assert.equal(
+      (host.querySelector('.ppt-editing-slide textarea') as HTMLTextAreaElement)
+        .value,
+      'Inside'
+    )
+  } finally {
+    close()
+  }
+})

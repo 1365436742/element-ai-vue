@@ -265,8 +265,10 @@
 }
 .ppt-slide-list {
   flex: 1;
-  overflow: auto;
-  padding: 0 14px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 4px 14px 0;
 }
 .ppt-slide-item {
   display: flex;
@@ -276,6 +278,8 @@
   padding: 0 !important;
   text-align: left;
   width: 152px;
+  max-width: calc(100% - 20px);
+  min-width: 0;
 }
 .ppt-miniature {
   position: relative;
@@ -309,7 +313,7 @@
   font-size: 10px;
   color: #879082;
   margin-top: 9px;
-  max-width: 150px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1318,4 +1322,12 @@
   font-size: 16px;
   cursor: pointer;
   z-index: 1;
+}
+
+/* The group outline must not cover its members' editable text/hit targets. */
+.ppt-group-selection {
+  pointer-events: none;
+}
+.ppt-group-selection .ppt-resize-handle {
+  pointer-events: auto;
 }

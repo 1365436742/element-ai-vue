@@ -213,3 +213,17 @@ test('custom omitted path extents use shape EMUs with CSS-pixel output', () => {
   )!
   assert.equal(g.paths[0]!.d, 'M 0 0 L 100 50')
 })
+
+test('pie text rectangle uses horizontal and vertical guides on the matching axes', () => {
+  const shape = shapeGeometry(
+    xml(
+      '<prstGeom prst="pie"><avLst><gd name="adj1" fmla="val 1442868"/><gd name="adj2" fmla="val 18776329"/></avLst></prstGeom>'
+    ),
+    175.424,
+    128
+  )!
+  const box = shape.textRect!
+  assert.ok(box.width > 0 && box.height > 0)
+  assert.ok(Math.abs(box.x + box.width / 2 - 175.424 / 2) < 1e-6)
+  assert.ok(Math.abs(box.y + box.height / 2 - 64) < 1e-6)
+})

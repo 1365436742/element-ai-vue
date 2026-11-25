@@ -36,7 +36,14 @@ export function richTextContent(scene: RichTextScene, editor?: VNode): VNode {
         width: '100%',
         height: '100%',
         boxSizing: 'border-box',
-        overflow: 'hidden',
+        // CSS clip preserves the other axis's visible overflow; hidden would
+        // turn that axis into auto and silently clip ordinary DrawingML text.
+        overflowX: scene.horizontalOverflow === 'clip' ? 'clip' : 'visible',
+        overflowY:
+          scene.verticalOverflow === 'clip' ||
+          scene.verticalOverflow === 'ellipsis'
+            ? 'clip'
+            : 'visible',
         padding: `${scene.margins.top}px ${scene.margins.right}px ${scene.margins.bottom}px ${scene.margins.left}px`,
         display: 'flex',
         flexDirection: 'column',
@@ -69,6 +76,9 @@ export function richTextContent(scene: RichTextScene, editor?: VNode): VNode {
           : '0'
       const style: CSSProperties = {
         ...css(paragraph.style),
+        // A paragraph's inherited size must not add a larger invisible strut
+        // when every actual run is explicitly smaller (e.g. nested bullets).
+        fontSize: `${fontSize}px`,
         flexShrink: 0,
         margin: 0,
         marginBlockStart: paragraphSpace(paragraph.spaceBefore),

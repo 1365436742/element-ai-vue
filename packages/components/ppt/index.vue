@@ -5,7 +5,11 @@
     :source="source"
     :editable="editable"
     :options="options"
-  />
+  >
+    <template v-for="(_, name) in $slots" #[name]="scope">
+      <slot :name="name" v-bind="scope || {}" />
+    </template>
+  </PptEditor>
 </template>
 
 <script setup lang="ts">
